@@ -133,8 +133,8 @@ export async function handleInboundClientMessage({ fromEmail, prospectName, mess
   // 1. Locate matched lead or deal
   const matchedLead = leads.find(l => l.email && l.email.toLowerCase() === cleanEmail);
   const matchedDeal = deals.find(d => 
-    (matchedLead && d.lead_id === matchedLead.id) || 
-    (d.lead_company && matchedLead && d.lead_company.toLowerCase() === matchedLead.company.toLowerCase())
+    (matchedLead && (String(d.lead_id) === String(matchedLead.id) || String(d.leadId) === String(matchedLead.id))) || 
+    (d.lead_company && matchedLead && d.lead_company.toLowerCase() === (matchedLead.company || matchedLead.name || '').toLowerCase())
   );
 
   const clientCompany = matchedLead?.company || matchedDeal?.lead_company || prospectName || 'Valued Client';

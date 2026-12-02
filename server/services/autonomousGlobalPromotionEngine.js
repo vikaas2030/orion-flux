@@ -225,18 +225,28 @@ export async function launchAutonomousEmailWave(batchSize = 3) {
     try {
       const res = await dispatchHighOpenEmail({
         to: lead.email,
-        company: lead.company,
+        company: lead.company || lead.name,
         contact: lead.contact_name || lead.name || 'Business Leader',
         archetypeId: 'email_curiosity',
         entityId: lead.id
       });
+
+      if (!res || !res.delivered) {
+        results.push({
+          company: lead.company || lead.name,
+          email: lead.email,
+          success: false,
+          error: res?.error || 'SMTP delivery failed'
+        });
+        continue;
+      }
 
       lead.status = 'PROMOTION_DISPATCHED';
       lead.lastPromotionAt = new Date().toISOString();
       lead.lastPromotionMsgId = res.messageId;
 
       results.push({
-        company: lead.company,
+        company: lead.company || lead.name,
         email: lead.email,
         success: true,
         messageId: res.messageId,
@@ -254,10 +264,12 @@ export async function launchAutonomousEmailWave(batchSize = 3) {
 
   db.save();
 
+  const dispatchedCount = results.filter(r => r.success).length;
   return {
     success: true,
     batchSize: targetLeads.length,
-    dispatchedCount: results.filter(r => r.success).length,
+    dispatchedCount,
+    sentCount: dispatchedCount,
     results,
     timestamp: new Date().toISOString()
   };

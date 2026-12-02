@@ -34,6 +34,22 @@ router.put('/', (req, res) => {
   }
 });
 
+// POST /api/settings/reload-db — Hot-reload database from disk into memory
+router.post('/reload-db', (req, res) => {
+  try {
+    const db = getDB();
+    const data = db.reload();
+    res.json({
+      success: true,
+      message: 'Database successfully hot-reloaded from disk',
+      leadsCount: data.leads?.length || 0,
+      dealsCount: data.deals?.length || 0
+    });
+  } catch (err) {
+    res.status(500).json({ error: true, message: err.message });
+  }
+});
+
 // POST /api/settings/test-email
 router.post('/test-email', async (req, res) => {
   try {

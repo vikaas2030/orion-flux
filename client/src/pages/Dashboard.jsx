@@ -38,6 +38,7 @@ import ApexServiceFacilityCockpit from '../components/CommandCenter/ApexServiceF
 import AutonomousRevenueFlywheelCockpit from '../components/CommandCenter/AutonomousRevenueFlywheelCockpit';
 import WorldClassRevenueWarRoom from '../components/Dashboard/WorldClassRevenueWarRoom';
 import DualLensAuthorityInspector from '../components/CommandCenter/DualLensAuthorityInspector';
+import AutonomousPurifierSentinelWidget from '../components/CommandCenter/AutonomousPurifierSentinelWidget';
 
 export default function Dashboard() {
   const [activeDeckTab, setActiveDeckTab] = useState('overview');
@@ -297,6 +298,9 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {/* 🛡️ 24x7x365 AUTONOMOUS SYSTEM PURIFIER & UPGRADE SENTINEL */}
+      <AutonomousPurifierSentinelWidget />
 
       {/* 👁️ DUAL-LENS AUTHORITY SWITCHER & INSPECTOR (ACTUAL ADMIN LEDGER VS CLIENT REPUTATION) */}
       <DualLensAuthorityInspector />

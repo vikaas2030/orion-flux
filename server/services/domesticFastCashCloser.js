@@ -24,7 +24,7 @@ export const DOMESTIC_HIGH_INTENT_DEALS = [
     scope: '24/7 Autonomous Patient Intake WhatsApp Bot + Twilio Voice Receptionist',
     totalValueINR: 25000,
     advance50INR: 12500,
-    pilotTokenINR: 2500,
+    pilotTokenINR: 999,
     winProbability: '96%',
     turnaroundHours: '48 Hours',
     voiceScriptHindi: 'Namaste Dr. Anuja ji! Vikas Singh here from ORION FLUX. Aapke clinic ke liye humne 24/7 AI Patient Booking Assistant configure kiya hai jo 10 second me WhatsApp par appointment schedule karta hai aur no-shows 80% reduce karta hai. Aap ise live test kar sakte hain. Kick-off ke liye advance ya ₹2,500 ka 100% refundable pilot token release kar sakte hain direct UPI par.',
@@ -41,7 +41,7 @@ export const DOMESTIC_HIGH_INTENT_DEALS = [
     scope: '1080p CineFlow Walkthrough Video Ad Suite + HNW Buyer Qualifier Bot',
     totalValueINR: 45000,
     advance50INR: 22500,
-    pilotTokenINR: 2500,
+    pilotTokenINR: 999,
     winProbability: '95%',
     turnaroundHours: '48 Hours',
     voiceScriptHindi: 'Namaste Vikram ji, Vikas Singh here. Apex Realty ke luxury villas ke liye CineFlow 4K ad sequence aur WhatsApp HNW intake bot live configured hai. Sample video aapke portal par ready hai. Advance release karke 48-hour delivery sprint arm karein.',
@@ -58,7 +58,7 @@ export const DOMESTIC_HIGH_INTENT_DEALS = [
     scope: 'WhatsApp 60-Second Appointment Reminder Bot + VOX Voice Receptionist',
     totalValueINR: 20000,
     advance50INR: 10000,
-    pilotTokenINR: 1999,
+    pilotTokenINR: 999,
     winProbability: '98%',
     turnaroundHours: '24 Hours',
     voiceScriptHindi: 'Namaste Dr. Kunal! Vikas Singh from ORION FLUX. SmileCraft ka patient receptionist protocol complete hai. Front desk ki sari missed calls ab automated WhatsApp par attend hongi. ₹1,999 ke refundable token se turant production go-live karein.',
@@ -75,7 +75,7 @@ export const DOMESTIC_HIGH_INTENT_DEALS = [
     scope: '4K Architectural Portfolio Ad Engine + Meta WhatsApp Design Intake Funnel',
     totalValueINR: 35000,
     advance50INR: 17500,
-    pilotTokenINR: 2500,
+    pilotTokenINR: 999,
     winProbability: '92%',
     turnaroundHours: '72 Hours',
     voiceScriptHindi: 'Namaste Rohan ji! Vikas Singh here. LuxeLiving ke ultra-luxury projects ke liye 4K CineFlow reel pipeline aur instant budget qualifier funnel configure kiya gaya hai. SOW agreement aur proforma aapke private portal par active hai.',
@@ -92,7 +92,7 @@ export const DOMESTIC_HIGH_INTENT_DEALS = [
     scope: 'Sub-2s Medical Voice Receptionist & Auto Lab Report WhatsApp Dispatcher',
     totalValueINR: 30000,
     advance50INR: 15000,
-    pilotTokenINR: 2500,
+    pilotTokenINR: 999,
     winProbability: '94%',
     turnaroundHours: '48 Hours',
     voiceScriptHindi: 'Namaste Saurabh ji! Vikas Singh from ORION FLUX. Diagnostic lab ke liye automated report WhatsApp bot aur voice receptionist ready hai. Sub-second response ke sath sari patient queries auto-handle hongi. Proforma invoice portal par active hai.',
@@ -105,22 +105,54 @@ export const DOMESTIC_HIGH_INTENT_DEALS = [
  */
 export function getDomesticFastCashDeals() {
   const baseUrl = getPublicBaseUrl();
+  const db = getDB();
+  const realIndianLeads = (db.data.leads || []).filter(
+    l => !l.isQuarantined && (l.country === 'India' || l.country === 'IN' || l.currency === 'INR') && l.phone
+  );
 
-  return DOMESTIC_HIGH_INTENT_DEALS.map(deal => {
+  const liveLeadsAsDeals = realIndianLeads.map(l => {
+    const company = l.company || l.name || 'Indian Enterprise';
+    const slug = company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const cleanPhone = String(l.phone).replace(/[^0-9]/g, '');
+    const total = Number(l.pricingTotal) || 20000;
+    const adv = Math.round(total * 0.5);
+    return {
+      id: `live-${l.id}`,
+      company,
+      contact: l.name || 'Founder / Director',
+      category: l.industry || 'Business Services',
+      city: l.city || 'India',
+      phone: cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone.slice(-10)}`,
+      email: l.email,
+      slug,
+      scope: l.suggestedPitch || '24/7 AI WhatsApp Booking Assistant & 4K Reel Suite',
+      totalValueINR: total,
+      advance50INR: adv,
+      pilotTokenINR: 999,
+      winProbability: `${l.aiScore || 95}%`,
+      turnaroundHours: '48 Hours',
+      voiceScriptHindi: `Namaste ji! Vikas Singh here from ORION FLUX. Aapke business ${company} ke liye 24/7 AI WhatsApp Booking Assistant live ready hai. Aap ise sirf ₹999 refundable token par 48 ghante test kar sakte hain.`,
+      whatsappPitch: `Namaste ${company} Team,\n\nVikas Singh here (Founder, ORION FLUX).\n\nAapke ${l.city || ''} business ke liye 24/7 AI WhatsApp Customer Booking Assistant preview ready hai:\n🔗 Live Portal: {PORTAL_URL}\n\n🛡️ Zero-Risk 48h Pilot Token: ₹999 (100% Refundable)\n📱 Instant 1-Tap UPI Pay: {UPI_LINK}\n(UPI: 9690973030@ibl - Vikas Singh)\n\nSirf 'YES' reply karein aur aaj hi live test shuru karein!`
+    };
+  });
+
+  const combined = liveLeadsAsDeals.length > 0 ? liveLeadsAsDeals : DOMESTIC_HIGH_INTENT_DEALS;
+
+  return combined.map(deal => {
     const portalUrl = `${baseUrl}/portal/${deal.slug}`;
     const cleanPayee = encodeURIComponent(ACCOUNT_HOLDER);
     const cleanNoteAdvance = encodeURIComponent(`50% Advance - ${deal.company}`.slice(0, 45));
     const cleanNotePilot = encodeURIComponent(`Pilot Token - ${deal.company}`.slice(0, 45));
 
     const upiAdvanceUri = `upi://pay?pa=${PRIMARY_UPI}&pn=${cleanPayee}&am=${deal.advance50INR}&cu=INR&tn=${cleanNoteAdvance}`;
-    const upiPilotUri = `upi://pay?pa=${PRIMARY_UPI}&pn=${cleanPayee}&am=${deal.pilotTokenINR}&cu=INR&tn=${cleanNotePilot}`;
+    const upiPilotUri = `upi://pay?pa=${PRIMARY_UPI}&pn=${cleanPayee}&am=${deal.pilotTokenINR || 999}&cu=INR&tn=${cleanNotePilot}`;
 
     const qrAdvanceUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiAdvanceUri)}`;
     const qrPilotUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiPilotUri)}`;
 
     const personalizedPitch = deal.whatsappPitch
       .replace('{PORTAL_URL}', portalUrl)
-      .replace('{UPI_LINK}', upiAdvanceUri);
+      .replace('{UPI_LINK}', upiPilotUri);
 
     const whatsAppUrl = `https://wa.me/${deal.phone}?text=${encodeURIComponent(personalizedPitch)}`;
 

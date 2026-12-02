@@ -161,11 +161,12 @@ export async function executeAutonomousEmpireCycle() {
     };
 
     // Prioritize non-quarantined HOT leads (score >= 85) first, then sort by highest aiScore
-    const uncontacted = leads
+    const uncontactedBatch = leads
       .filter(l => !l.isQuarantined && !l.realSmtpSent && isValidRfcEmail(l.email))
-      .sort((a, b) => (b.aiScore || 0) - (a.aiScore || 0))[0];
+      .sort((a, b) => (b.aiScore || 0) - (a.aiScore || 0))
+      .slice(0, 5);
 
-    if (uncontacted) {
+    for (const uncontacted of uncontactedBatch) {
       // Pre-Flight MX Verification: Protect Gmail sender reputation
       const mxOk = await verifyEmailMxRecord(uncontacted.email);
       if (!mxOk) {
@@ -205,12 +206,16 @@ export async function executeAutonomousEmpireCycle() {
             uncontacted.realSmtpSent = false;
             uncontacted.deliveryFailed = true;
             uncontacted.failureReason = emailRes?.error || 'Rejected by SMTP server';
-            recordMistake({
-              category: 'SMTP_BOUNCE',
-              details: `Delivery failed to ${uncontacted.email}`,
-              rootCause: emailRes?.error || 'SMTP rejection',
-              autoCorrectionApplied: 'Lead marked deliveryFailed, queued for review'
-            });
+            const errStr = uncontacted.failureReason;
+            const isTransientNetwork = /ENOTFOUND smtp\.gmail\.com|ETIMEDOUT|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ESOCKET/i.test(errStr);
+            if (!isTransientNetwork) {
+              recordMistake({
+                category: 'SMTP_BOUNCE',
+                details: `Delivery failed to ${uncontacted.email}`,
+                rootCause: errStr,
+                autoCorrectionApplied: 'Lead marked deliveryFailed, queued for review'
+              });
+            }
             console.warn(`⚠️ [PHASE 3 - SMTP DROPPED] Real email NOT delivered to ${uncontacted.email}: ${emailRes?.error}`);
           }
         } catch (emailErr) {
@@ -294,7 +299,7 @@ export async function executeAutonomousEmpireCycle() {
   // =========================================================================
   let followUpsSent = 0;
   try {
-    const followUpRes = await runFollowUpPulse(2);
+    const followUpRes = await runFollowUpPulse(5);
     followUpsSent = followUpRes.dispatchedCount || 0;
     if (followUpsSent > 0) {
       console.log(`🔄 [FOLLOW-UP CADENCE] Dispatched ${followUpsSent} scheduled touchpoint emails.`);
@@ -372,7 +377,7 @@ export async function executeAutonomousEmpireCycle() {
   // PHASE 14: Autonomous Golden Window Real-Time Client Closer Pulse
   // =========================================================================
   try {
-    runGoldenWindowPulse();
+    await runGoldenWindowPulse();
   } catch (err) {
     console.warn('[Phase 14 Golden Window Notice]:', err.message);
   }
@@ -443,7 +448,7 @@ export async function executeAutonomousEmpireCycle() {
     console.warn('[Phase 19 Escalator Notice]:', err.message);
   }
 
-  // Record Empire Cycle Log to Activities
+  // Record Empire Cycle Log to Activities (cap to 250 entries to prevent JSON bloat)
   if (!db.data.activities) db.data.activities = [];
   db.data.activities.unshift({
     id: `act-empire-${Date.now()}`,
@@ -452,6 +457,9 @@ export async function executeAutonomousEmpireCycle() {
     description: `Real lead validation (${newlyDiscoveredLeads} scanned), proposals dispatched (${proposalsDispatched}), compliance audited (${complianceAuditedCount}), empirical mistake audit & self-correction rules applied.`,
     timestamp: new Date().toISOString()
   });
+  if (db.data.activities.length > 250) {
+    db.data.activities = db.data.activities.slice(0, 250);
+  }
 
   db.save();
   console.log(`✅ [STARTUP EMPIRE AUTOPILOT] Cycle #${eternalState.continuousCyclesRun} Complete. Next cycle in 5 mins.\n`);

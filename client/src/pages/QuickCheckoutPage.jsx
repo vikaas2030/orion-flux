@@ -24,7 +24,7 @@ export default function QuickCheckoutPage() {
       .then(data => {
         if (data.success && data.portal) {
           const p = data.portal;
-          const isUSD = p.currency === 'USD' || (p.invoice?.totalUSD > 0);
+          const isUSD = p.currency === 'USD' || p.currency === 'GBP' || p.currency === 'AED' || p.currency === 'EUR';
           setDealData({
             company: p.company || 'Enterprise Partner',
             scope: p.projectName || 'Autonomous AI Business Systems Deployment',

@@ -44,7 +44,7 @@ export async function runAutonomousUpgradesPulse() {
   // ═════════════════════════════════════════════════════════════════
   try {
     const radar = hotIntentRadarEngine.getLiveRadar();
-    if (radar && radar.sessions && radar.sessions.length > 0) {
+    if (radar && !radar.isSimulated && radar.sessions && radar.sessions.length > 0) {
       const hotSessions = radar.sessions.filter(s => s.intentScore >= 60);
       hotSessions.forEach(session => {
         autonomousUpgradesState.hotIntentsCaptured++;

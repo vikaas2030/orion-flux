@@ -28,7 +28,7 @@ if (!fs.existsSync(dataDir)) {
 function loadLearningVault() {
   try {
     if (fs.existsSync(LEARNING_VAULT_PATH)) {
-      const raw = fs.readFileSync(LEARNING_VAULT_PATH, 'utf-8');
+      const raw = fs.readFileSync(LEARNING_VAULT_PATH, 'utf-8').replace(/^\uFEFF/, '');
       return JSON.parse(raw);
     }
   } catch (err) {
@@ -170,15 +170,28 @@ export async function verifyEmailMxRecord(email) {
     const mxRecords = await dns.resolveMx(domain);
     return Array.isArray(mxRecords) && mxRecords.length > 0;
   } catch (err) {
-    // If domain resolution fails, blacklist it to avoid future timeouts
-    if (!vault.domainBlacklist.includes(domain)) {
-      vault.domainBlacklist.push(domain);
-      recordMistake({
-        category: 'DNS_MX_UNRESOLVABLE',
-        details: `Domain ${domain} has no active MX records (${err.code || err.message})`,
-        rootCause: 'Guessed or inactive business domain from web scraper',
-        autoCorrectionApplied: `Added "${domain}" to blacklist to prevent SMTP timeouts.`
-      });
+    // Only blacklist if general internet/DNS works (e.g. gmail.com resolves) AND this specific domain has NXDOMAIN/ENODATA
+    let internetOnline = false;
+    try {
+      const probe = await dns.resolveMx('gmail.com');
+      internetOnline = Array.isArray(probe) && probe.length > 0;
+    } catch (_) {
+      internetOnline = false;
+    }
+
+    if (internetOnline && (err.code === 'ENOTFOUND' || err.code === 'ENODATA' || err.code === 'NXDOMAIN')) {
+      if (!vault.domainBlacklist.includes(domain)) {
+        vault.domainBlacklist.push(domain);
+        saveVault();
+        recordMistake({
+          category: 'DNS_MX_UNRESOLVABLE',
+          details: `Domain ${domain} has no active MX records (${err.code})`,
+          rootCause: 'Guessed or inactive business domain from web scraper',
+          autoCorrectionApplied: `Added "${domain}" to blacklist to prevent SMTP timeouts.`
+        });
+      }
+    } else {
+      console.warn(`[MX Check Skipped] Network/DNS appears offline or transient error (${err.code || err.message}); NOT blacklisting ${domain}.`);
     }
     return false;
   }
@@ -248,18 +261,26 @@ export async function runSelfLearningPulse() {
 
   recentFails.forEach(fail => {
     fail.learned = true;
+    const desc = fail.description || '';
+    // CRITICAL: Never blacklist recipient domains due to local internet/DNS outages (ENOTFOUND smtp.gmail.com, ETIMEDOUT, EAI_AGAIN, ESOCKET)
+    const isTransientLocalError = /ENOTFOUND smtp\.gmail\.com|ETIMEDOUT|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ESOCKET/i.test(desc);
+    if (isTransientLocalError) {
+      return;
+    }
+
     const matchEmail = fail.title?.match(/[\w.-]+@[\w.-]+\.\w+/);
     const domain = matchEmail ? matchEmail[0].split('@')[1] : null;
+    const isPermanentBounce = /550|5\.1\.1|no such user|user unknown|domain.*not found|unrouteable/i.test(desc);
 
-    if (domain && !vault.domainBlacklist.includes(domain)) {
+    if (domain && isPermanentBounce && !vault.domainBlacklist.includes(domain)) {
       vault.domainBlacklist.push(domain);
     }
 
     recordMistake({
       category: 'SMTP_BOUNCE',
       details: fail.title,
-      rootCause: fail.description || 'SMTP timeout or unreachable recipient',
-      autoCorrectionApplied: domain ? `Blacklisted domain ${domain}` : 'Quarantined lead'
+      rootCause: desc || 'SMTP timeout or unreachable recipient',
+      autoCorrectionApplied: (domain && isPermanentBounce) ? `Blacklisted domain ${domain}` : 'Logged bounce for review'
     });
   });
 

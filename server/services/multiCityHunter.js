@@ -120,14 +120,33 @@ export async function runMultiCityBatch(selectedCities = [], selectedProfessions
               const website = item.extratags?.website || item.extratags?.['contact:website'] || null;
               const cleanPhone = phone ? phone.replace(/[^\d+]/g, '') : '';
               
-              // Only assign email if a clean domain exists without www. prefix or manufacturing
-              let resolvedEmail = null;
-              if (website) {
-                const domainClean = website.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
-                if (domainClean && domainClean.includes('.')) {
-                  resolvedEmail = `contact@${domainClean}`;
+              // Extract real email from website HTML or extratags before falling back
+              let resolvedEmail = item.extratags?.email || item.extratags?.['contact:email'] || null;
+              if (!resolvedEmail && website) {
+                const domainClean = website.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '').trim();
+                const fullSiteUrl = website.startsWith('http') ? website : `https://${website}`;
+                try {
+                  const siteRes = await fetch(fullSiteUrl, {
+                    headers: { 'User-Agent': 'OrionFluxBusinessBot/2.0' },
+                    signal: AbortSignal.timeout(4000)
+                  });
+                  if (siteRes.ok) {
+                    const html = await siteRes.text();
+                    const mailtoMatch = html.match(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i);
+                    const rawMatch = html.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g);
+                    const candidate = mailtoMatch?.[1] || rawMatch?.find(e => !/wixpress|sentry|example|png|jpg|svg/i.test(e));
+                    if (candidate) resolvedEmail = candidate.toLowerCase();
+                  }
+                } catch (_) {
+                  // Fallback handled below
+                }
+                if (!resolvedEmail && domainClean && domainClean.includes('.')) {
+                  resolvedEmail = `info@${domainClean}`;
                 }
               }
+
+              // Strict Quality Gate: Never pollute CRM with email-less leads
+              if (!resolvedEmail) continue;
               
               const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(rawName + ' ' + city.name + ' ' + city.country)}`;
 

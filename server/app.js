@@ -79,7 +79,9 @@ import viralPromotionRouter from './routes/viralPromotion.js';
 import apexServicesRouter from './routes/apexServices.js';
 import autonomousFlywheelRouter from './routes/autonomousFlywheel.js';
 import apexWorldClassRouter from './routes/apexWorldClass.js';
+import systemPurifierRouter from './routes/systemPurifier.js';
 import { initializeEternal24x7Engine, getEternalStatus, forceTriggerEternalCycle } from './services/eternalHeartbeat.js';
+import { initializeSystemPurifier } from './services/autonomousSystemPurifier.js';
 import './services/publicEdgeTunnel.js';
 
 dotenv.config();
@@ -137,11 +139,13 @@ app.use((req, res, next) => {
   next();
 });
 
-// Initialize database & 24x7 Eternal Engine
+// Initialize database & 24x7 Eternal Engine & System Purifier Sentinel
 getDB();
 initializeEternal24x7Engine();
+initializeSystemPurifier();
 
 // API Routes
+app.use('/api/purifier', systemPurifierRouter);
 app.use('/api/leads', leadsRouter);
 app.use('/api/deals', dealsRouter);
 app.use('/api/activities', activitiesRouter);
@@ -295,6 +299,16 @@ const server = app.listen(PORT, () => {
   ║       http://localhost:${PORT}             ║
   ╚══════════════════════════════════════════╝
   `);
+
+  // Cloud 24x7 Keep-Alive Self-Ping (prevents idle sleep on cloud containers)
+  const cloudHealthUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
+  if (cloudHealthUrl && cloudHealthUrl.startsWith('http')) {
+    const pingEndpoint = `${cloudHealthUrl.replace(/\/+$/, '')}/api/health`;
+    console.log(`🌐 [CLOUD 24x7 KEEP-ALIVE] Armed continuous self-ping on ${pingEndpoint}`);
+    setInterval(() => {
+      fetch(pingEndpoint, { signal: AbortSignal.timeout(8000) }).catch(() => {});
+    }, 10 * 60 * 1000);
+  }
 });
 
 server.on('error', (err) => {

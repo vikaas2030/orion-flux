@@ -35,18 +35,20 @@ export async function dispatchAutonomousWhatsApp(lead, options = {}) {
   const db = getDB();
   const cleanPhone = cleanPhoneNumber(lead.phone);
   const company = lead.company || lead.name || 'Valued Business';
-  const slug = company.toLowerCase().replace(/[^a-z0-9]/g, '-');
+  const slug = company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const portalUrl = `${getPublicBaseUrl()}/portal/${slug}`;
-  const tokenFormatted = lead.currency === 'USD' ? '$49' : '₹999';
+  const isIntl = lead.currency === 'USD' || lead.currency === 'GBP' || lead.currency === 'AED' || (lead.country && lead.country !== 'India' && lead.country !== 'IN');
+  const tokenFormatted = isIntl ? '$49 USD' : '₹999';
 
-  const pitchMessage = options.pitch || (
-    `Namaste ${company} Team 🙏\n\n` +
-    `Main ORION FLUX Autonomous Agency se connect kar raha hoon.\n` +
-    `Humne aapke business ke liye ek dedicated 24/7 Client Intake & Booking System live stage kiya hai.\n\n` +
-    `🔗 Live Client Portal dekhiye:\n${portalUrl}\n\n` +
-    `⚡ Aaj ke sprint ke liye hum 100% Money-Back Guarantee ke sath sirf ${tokenFormatted} refundable token par complete setup hand-over provide kar rahe hain.\n\n` +
-    `Direct UPI Payment Link: upi://pay?pa=9690973030@ibl&pn=ORION%20FLUX%20Token&am=999&cu=INR\n\n` +
-    `Kya aap 2-minute live test call ke liye available hain?`
+  const pitchMessage = options.pitch || (isIntl
+    ? `Hello ${company} Team,\n\nWe staged an interactive 24/7 AI Client Intake & Booking Assistant preview for ${company}:\n🔗 Live Client Portal: ${portalUrl}\n\nYou can test it live and lock a 48-hour pilot sprint with a 100% refundable ${tokenFormatted} pilot token.\n\nBest regards,\nVikas Singh | ORION FLUX`
+    : `Namaste ${company} Team 🙏\n\n` +
+      `Main Vikas Singh (ORION FLUX Studio) se connect kar raha hoon.\n` +
+      `Humne aapke business ke liye ek dedicated 24/7 WhatsApp Client Intake & Booking System live stage kiya hai.\n\n` +
+      `🔗 Live Client Portal dekhiye:\n${portalUrl}\n\n` +
+      `⚡ Aaj ke sprint ke liye hum 100% Money-Back Guarantee ke sath sirf ${tokenFormatted} refundable token par complete setup provide kar rahe hain.\n\n` +
+      `Direct UPI Payment Link: upi://pay?pa=9690973030@ibl&pn=Vikas%20Singh&am=999&cu=INR\n\n` +
+      `Kya aap 2-minute live test call ke liye available hain?`
   );
 
   // Update lead status in CRM

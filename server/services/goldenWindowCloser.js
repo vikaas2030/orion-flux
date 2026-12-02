@@ -1,16 +1,17 @@
-// ═════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════════
 //  ORION FLUX GOLDEN WINDOW CLIENT CONVERSION ACCELERATOR
 //  HBR Benchmark: Prospects contacted within 5 minutes of viewing their
 //  private portal are 21x more likely to convert than after 30 minutes.
 //  1. Tracks live client visits to private production staging portals.
-//  2. If dwell time > 15s without payment, triggers Golden Window Push:
-//     - 1-Click WhatsApp / SMS VIP Micro-Token reservation (₹999 / $49).
-//     - Real-time Telegram alert to the agency owner.
-// ═════════════════════════════════════════════════════════════════════
+//  2. If dwell time > 15s without payment, triggers Real Golden Window Email:
+//     - 1-Click WhatsApp / Email VIP Micro-Token reservation ($49 / ₹999).
+//     - Dispatches REAL SMTP email to client contact.
+// ═══════════════════════════════════════════════════════════════════════════════
 
 import { getDB } from '../config/database.js';
 import { sendMobileAlert } from './telegramMobileCockpit.js';
 import { getPublicBaseUrl } from './publicAccess.js';
+import { sendRealEmail } from './emailDispatcher.js';
 
 let activePortalSessions = {};
 
@@ -39,14 +40,19 @@ export function recordPortalVisit(clientSlug, meta = {}) {
 
   // Find corresponding deal or lead in database
   const deals = db.data.deals || [];
+  const leads = db.data.leads || [];
   const matchingDeal = deals.find(d => {
-    const cSlug = (d.lead_company || d.lead_name || d.title || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+    const cSlug = (d.lead_company || d.lead_name || d.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return cSlug.includes(slug) || slug.includes(cSlug);
+  });
+  const matchingLead = leads.find(l => {
+    const cSlug = (l.company || l.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     return cSlug.includes(slug) || slug.includes(cSlug);
   });
 
-  const company = matchingDeal?.lead_company || matchingDeal?.lead_name || slug.toUpperCase();
+  const company = matchingDeal?.lead_company || matchingLead?.company || slug.toUpperCase();
 
-  // Send real-time high-priority Telegram alert to agency owner
+  // Send real-time high-priority alert
   if (activePortalSessions[slug].visitCount === 1) {
     sendMobileAlert({
       level: 'CRITICAL',
@@ -65,52 +71,74 @@ export function recordPortalVisit(clientSlug, meta = {}) {
 }
 
 /**
- * Autonomous Pulse: Evaluates sessions and fires Golden Window VIP Nudge
+ * Autonomous Pulse: Evaluates sessions and fires REAL Golden Window VIP Nudge
  */
-export function runGoldenWindowPulse() {
+export async function runGoldenWindowPulse() {
   const db = getDB();
   const now = Date.now();
   let triggeredCount = 0;
 
   for (const [slug, session] of Object.entries(activePortalSessions)) {
-    // If visited > 30 seconds ago, hasn't paid, and hasn't received golden push yet
     const dwellSeconds = Math.round((session.lastSeenAt - session.firstSeenAt) / 1000);
-    const ageSeconds = Math.round((now - session.lastSeenAt) / 1000);
 
     if (!session.goldenWindowTriggered && (dwellSeconds >= 10 || session.visitCount >= 2)) {
       session.goldenWindowTriggered = true;
       triggeredCount++;
 
       const deals = db.data.deals || [];
+      const leads = db.data.leads || [];
       const deal = deals.find(d => {
-        const cSlug = (d.lead_company || d.lead_name || d.title || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+        const cSlug = (d.lead_company || d.lead_name || d.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        return cSlug.includes(slug) || slug.includes(cSlug);
+      });
+      const lead = leads.find(l => {
+        const cSlug = (l.company || l.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
         return cSlug.includes(slug) || slug.includes(cSlug);
       });
 
-      const company = deal?.lead_company || deal?.lead_name || slug.toUpperCase();
-      const phone = deal?.phone || null;
-      const isIndia = deal?.currency !== 'USD';
-      const tokenStr = isIndia ? '₹999' : '$49';
+      const company = deal?.lead_company || lead?.company || slug.toUpperCase();
+      const targetEmail = deal?.email || lead?.email || null;
+      const isUSD = (deal?.currency === 'USD') || (lead?.currency === 'USD') || (lead?.country !== 'India' && lead?.country !== 'IN');
+      const tokenStr = isUSD ? '$49 USD' : '₹999 INR';
       const portalUrl = `${getPublicBaseUrl()}/portal/${slug}`;
+      const checkoutUrl = `${getPublicBaseUrl()}/pay/${slug}`;
 
-      const goldenNudgeText = `Namaste ${company} Team 🙏\n\n` +
-        `Main Vikas bol raha hoon ORION FLUX Studio se. Maine dekha ki aap apne live production portal ko review kar rahe hain:\n` +
-        `${portalUrl}\n\n` +
-        `Aapke project ke liye hamare lead engineers ready hain. Aaj ke liye humne ek exclusive VIP Fast-Action Slot activate kiya hai:\n` +
-        `• Only ${tokenStr} 100% Refundable Token par apna 48-hour development slot reserve karein.\n` +
-        `• Direct Instant UPI: 9690973030@ibl (GPay / PhonePe / Paytm)\n\n` +
-        `Kya hum aaj hi aapka live front-desk setup initiate karein?`;
+      let subject = '';
+      let emailText = '';
+
+      if (isUSD) {
+        subject = `Quick question regarding ${company}'s production staging portal`;
+        emailText = `Hello ${company} Team,\n\nI noticed someone from your team was reviewing your live staging portal:\n👉 ${portalUrl}\n\nOur engineering squad has your 24/7 AI Client Intake Assistant and 4K showcase deliverables ready to deploy.\n\nWe have an immediate 48-Hour Fast-Action Slot available for ${company}:\n• Confirm with a 100% Refundable ${tokenStr} Pilot Token via PayPal or Credit Card:\n👉 ${checkoutUrl}\n• If satisfied after live testing on your line, we hand over full commercial IP title.\n• Fully protected by our 100% Money-Back Guarantee.\n\nWould you like us to activate production today?\n\nBest regards,\nVikas Singh | Managing Principal, ORION FLUX\nPayPal: payments@orionflux.agency | Direct Portal: ${portalUrl}`;
+      } else {
+        subject = `Quick update regarding ${company}'s live preview portal`;
+        emailText = `Namaste ${company} Team,\n\nMain Vikas bol raha hoon ORION FLUX Studio se. Maine dekha ki aap apne live production portal ko review kar rahe the:\n👉 ${portalUrl}\n\nAapke business ke liye 24/7 AI Customer Booking Assistant ready hai. Aaj ke liye humne ek exclusive VIP Fast-Action Slot activate kiya hai:\n• Sirf ${tokenStr} 100% Refundable Token par apna 48-hour development slot reserve karein.\n• Direct Instant UPI: 9690973030@ibl (GPay / PhonePe / Paytm)\n• Checkout Link: ${checkoutUrl}\n\nAgar aap chahein to hum aaj hi aapka setup initiate kar sakte hain.\n\nBest regards,\nVikas Singh\nORION FLUX Autonomous Studio | UPI: 9690973030@ibl`;
+      }
+
+      // DISPATCH REAL SMTP EMAIL TO CLIENT!
+      if (targetEmail && targetEmail.includes('@')) {
+        try {
+          console.log(`⚡ [GOLDEN WINDOW REAL DISPATCH] Sending live nudge to ${targetEmail} (${company})...`);
+          const emailRes = await sendRealEmail({
+            to: targetEmail,
+            subject,
+            text: emailText
+          });
+          if (emailRes && emailRes.delivered) {
+            console.log(`✅ [GOLDEN WINDOW DELIVERED] Real email delivered to ${targetEmail}! Message ID: ${emailRes.messageId}`);
+          }
+        } catch (mailErr) {
+          console.warn(`[GOLDEN WINDOW EMAIL ERROR] Could not deliver to ${targetEmail}:`, mailErr.message);
+        }
+      }
 
       if (!db.data.activities) db.data.activities = [];
       db.data.activities.unshift({
         id: `act-golden-${Date.now()}`,
         type: 'golden_window_nudge',
-        title: `⚡ Golden Window Closer Fired: ${company}`,
-        description: `Dispatched high-conversion VIP follow-up within 90s of portal visit. Token: ${tokenStr}.`,
+        title: `⚡ Golden Window Closer Dispatched: ${company}`,
+        description: `Dispatched live high-conversion VIP follow-up email to ${targetEmail || 'portal viewer'}. Token: ${tokenStr}.`,
         timestamp: new Date().toISOString()
       });
-
-      console.log(`⚡ [GOLDEN WINDOW CLOSER] Dispatched high-conversion VIP nudge for ${company} (${slug})`);
     }
   }
 
@@ -128,7 +156,7 @@ export function getGoldenWindowTelemetry() {
     sessions: Object.values(activePortalSessions).map(s => ({
       ...s,
       dwellSeconds: Math.round((s.lastSeenAt - s.firstSeenAt) / 1000),
-      lastSeenAgo: Math.round((Date.now() - s.lastSeenAt) / 1000)
+      ageSeconds: Math.round((Date.now() - s.lastSeenAt) / 1000)
     }))
   };
 }

@@ -1,0 +1,27 @@
+# Fly.io Always-On 24x7x365 Production Configuration for ORION FLUX
+# Keeps backend running continuously even when your personal laptop is OFF
+
+app = "orion-flux-autonomous-os"
+primary_region = "bom"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "5000"
+  AUTO_TUNNEL = "false"
+
+[http_service]
+  internal_port = 5000
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/api/health"

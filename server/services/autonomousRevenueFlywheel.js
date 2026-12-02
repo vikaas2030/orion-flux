@@ -296,8 +296,12 @@ export async function launchAutonomousPrototypeWave(count = 3) {
   const leads = db.data?.leads || [];
   const publicBase = getPublicBaseUrl();
 
-  // Find leads with email who haven't received a prototype demo yet
-  const eligibleLeads = leads.filter(l => l.email && !l.prototypeSent).slice(0, count);
+  // Find leads with verified email who are not quarantined and haven't received a prototype demo yet
+  const eligibleLeads = leads.filter(l => {
+    if (!l || l.isQuarantined || l.prototypeSent || !l.email) return false;
+    const parts = String(l.email).trim().split('@');
+    return parts.length === 2 && parts[1].includes('.') && !parts[1].includes('_');
+  }).slice(0, count);
 
   let sentCount = 0;
   const results = [];

@@ -39,7 +39,7 @@ export function startPublicEdgeTunnel(port = 5000) {
 
   isStarting = true;
 
-  const hasCloudflared = cloudflaredFailedCount < 1 && fs.existsSync(CLOUDFLARED_BIN) && fs.statSync(CLOUDFLARED_BIN).size > 15000000;
+  const hasCloudflared = cloudflaredFailedCount < 5 && fs.existsSync(CLOUDFLARED_BIN) && fs.statSync(CLOUDFLARED_BIN).size > 15000000;
   const cmd = hasCloudflared ? CLOUDFLARED_BIN : 'ssh.exe';
   activeProvider = hasCloudflared
     ? 'Cloudflare Global Edge Tunnel (trycloudflare.com)'
@@ -64,19 +64,25 @@ export function startPublicEdgeTunnel(port = 5000) {
 
   const handleTunnelOutput = (chunk) => {
     const text = chunk.toString();
-    const match = text.match(/https:\/\/[a-zA-Z0-9_.-]+\.(trycloudflare\.com|lhr\.life)/);
-    if (match && match[0] && match[0] !== activeTunnelUrl) {
-      activeTunnelUrl = match[0];
-      isStarting = false;
-      lastHeartbeat = Date.now();
-      console.log(`\n🎉 ═══════════════════════════════════════════════════════════════════`);
-      console.log(`🌐 [PUBLIC EDGE TUNNEL ONLINE] ${activeTunnelUrl}`);
-      console.log(`🛡️ Provider: ${activeProvider}`);
-      console.log(`📱 Client Portal URL: ${activeTunnelUrl}/portal`);
-      console.log(`🛒 Digital Store URL: ${activeTunnelUrl}/store`);
-      console.log(`═══════════════════════════════════════════════════════════════════\n`);
+    const matches = text.match(/https:\/\/[a-zA-Z0-9_.-]+\.(trycloudflare\.com|lhr\.life)/g);
+    if (matches) {
+      for (const m of matches) {
+        if (m.includes('api.trycloudflare.com') || m.includes('pkg.cloudflare.com')) continue;
+        if (m !== activeTunnelUrl) {
+          activeTunnelUrl = m;
+          isStarting = false;
+          lastHeartbeat = Date.now();
+          console.log(`\n🎉 ═══════════════════════════════════════════════════════════════════`);
+          console.log(`🌐 [PUBLIC EDGE TUNNEL ONLINE] ${activeTunnelUrl}`);
+          console.log(`🛡️ Provider: ${activeProvider}`);
+          console.log(`📱 Client Portal URL: ${activeTunnelUrl}/portal`);
+          console.log(`🛒 Digital Store URL: ${activeTunnelUrl}/store`);
+          console.log(`═══════════════════════════════════════════════════════════════════\n`);
 
-      updatePublicTunnel(activeTunnelUrl, activeProvider);
+          updatePublicTunnel(activeTunnelUrl, activeProvider);
+          break;
+        }
+      }
     }
   };
 

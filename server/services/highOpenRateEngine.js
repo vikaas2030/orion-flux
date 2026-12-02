@@ -32,10 +32,10 @@ export function getHighOpenTemplates(entity) {
   const contact = entity.contact_name || entity.contact || entity.lead_name || entity.name || 'Friend';
   const phone = (entity.phone || entity.lead_phone || '').replace(/[^0-9]/g, '');
   const email = entity.email || entity.lead_email || '';
-  const isUSD = entity.currency === 'USD' || (entity.value && entity.value < 50000 && !entity.title?.includes('₹'));
+  const isUSD = entity.currency === 'USD' || entity.currency === 'GBP' || entity.currency === 'AED' || entity.currency === 'EUR' || (entity.country && entity.country !== 'India' && entity.country !== 'IN');
   const pilotToken = isUSD ? '$49' : '₹999';
 
-  const slug = (company.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'client').slice(0, 24);
+  const slug = company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client';
   const portalUrl = `${publicBase}/portal/${slug}`;
   const storeUrl = `${publicBase}/store`;
 
@@ -225,8 +225,20 @@ export async function dispatchHighOpenEmail({ to, company, contact, archetypeId 
     text: chosenArchetype.bodyText
   });
 
+  if (!sendRes || !sendRes.delivered) {
+    return {
+      success: false,
+      delivered: false,
+      error: sendRes?.error || 'SMTP delivery failed',
+      trackingId,
+      recipient: cleanEmail,
+      subject: chosenArchetype.subject
+    };
+  }
+
   return {
     success: true,
+    delivered: true,
     trackingId,
     recipient: cleanEmail,
     subject: chosenArchetype.subject,

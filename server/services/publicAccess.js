@@ -9,14 +9,32 @@ import crypto from 'crypto';
 import { getDB } from '../config/database.js';
 import { autoCloseDeal } from './autonomousSettlementEngine.js';
 
+function getCloudPublicUrl() {
+  if (process.env.PUBLIC_URL && process.env.PUBLIC_URL.startsWith('http')) {
+    return process.env.PUBLIC_URL.replace(/\/+$/, '');
+  }
+  if (process.env.RENDER_EXTERNAL_URL && process.env.RENDER_EXTERNAL_URL.startsWith('http')) {
+    return process.env.RENDER_EXTERNAL_URL.replace(/\/+$/, '');
+  }
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) {
+    return `https://${process.env.RAILWAY_PUBLIC_DOMAIN.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  }
+  if (process.env.FLY_APP_NAME) {
+    return `https://${process.env.FLY_APP_NAME}.fly.dev`;
+  }
+  return null;
+}
+
 let publicTunnelConfig = {
-  activePublicUrl: 'https://909de754d4b9f9.app.lhr.life',
-  tunnelProvider: 'Secure OpenSSH HTTPS Edge (localhost.run / TLS Terminated)',
+  activePublicUrl: getCloudPublicUrl() || 'https://909de754d4b9f9.app.lhr.life',
+  tunnelProvider: getCloudPublicUrl() ? '24x7 Cloud Production Host (Always-On HTTPS)' : 'Secure OpenSSH HTTPS Edge (localhost.run / TLS Terminated)',
   isOnline: true,
   lastChecked: new Date().toISOString()
 };
 
 export function getPublicBaseUrl() {
+  const cloudUrl = getCloudPublicUrl();
+  if (cloudUrl) return cloudUrl;
   if (publicTunnelConfig.activePublicUrl && publicTunnelConfig.activePublicUrl.startsWith('https://')) {
     return publicTunnelConfig.activePublicUrl;
   }
@@ -332,7 +350,7 @@ export function getPublicAccessInfo() {
   const port = process.env.PORT || 5000;
   const localUrl = `http://localhost:${port}`;
   const networkUrl = `http://${localIp}:${port}`;
-  const publicUrl = publicTunnelConfig.activePublicUrl || networkUrl;
+  const publicUrl = getCloudPublicUrl() || publicTunnelConfig.activePublicUrl || networkUrl;
   const clientPortalUrl = `${publicUrl}/portal`;
 
   return {

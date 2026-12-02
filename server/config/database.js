@@ -53,12 +53,12 @@ export function getDB() {
   return {
     data: memoryDb,
     save() {
+      const jsonContent = JSON.stringify(memoryDb, null, 2);
+      const uniqueSuffix = `${process.pid}.${Date.now()}.${Math.floor(Math.random() * 10000)}`;
+      const tempPath = `${DB_PATH}.${uniqueSuffix}.tmp`;
+      const backupPath = `${DB_PATH}.bak`;
       try {
-        const tempPath = `${DB_PATH}.tmp`;
-        const backupPath = `${DB_PATH}.bak`;
-        const jsonContent = JSON.stringify(memoryDb, null, 2);
-        
-        // 1. Atomic write to temporary file
+        // 1. Atomic write to unique temporary file (prevents concurrent save collisions)
         fs.writeFileSync(tempPath, jsonContent, 'utf8');
         
         // 2. Backup existing database if exists
@@ -71,8 +71,13 @@ export function getDB() {
         // 3. Rename atomic file to final target
         fs.renameSync(tempPath, DB_PATH);
       } catch (saveErr) {
+        try { if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath); } catch {}
         // Fallback direct write
-        fs.writeFileSync(DB_PATH, JSON.stringify(memoryDb, null, 2), 'utf8');
+        try {
+          fs.writeFileSync(DB_PATH, jsonContent, 'utf8');
+        } catch (fallbackErr) {
+          console.error('[DB Save Warning]:', fallbackErr.message);
+        }
       }
     },
     reload() {
