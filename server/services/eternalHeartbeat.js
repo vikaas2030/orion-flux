@@ -207,7 +207,7 @@ export async function executeAutonomousEmpireCycle() {
             uncontacted.deliveryFailed = true;
             uncontacted.failureReason = emailRes?.error || 'Rejected by SMTP server';
             const errStr = uncontacted.failureReason;
-            const isTransientNetwork = /ENOTFOUND smtp\.gmail\.com|ETIMEDOUT|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ESOCKET/i.test(errStr);
+            const isTransientNetwork = /ENOTFOUND smtp\.gmail\.com|Connection timeout|ETIMEDOUT|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ESOCKET/i.test(errStr);
             if (!isTransientNetwork) {
               recordMistake({
                 category: 'SMTP_BOUNCE',

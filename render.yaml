@@ -18,6 +18,10 @@ services:
         value: "vikaas2030@gmail.com"
       - key: GMAIL_APP_PASSWORD
         sync: false
+      - key: GMAIL_HTTPS_RELAY_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: JWT_SECRET

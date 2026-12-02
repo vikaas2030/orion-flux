@@ -63,7 +63,9 @@ export function getTransporter() {
       pool: true,
       maxConnections: 3,
       maxMessages: 100,
-      socketTimeout: 30000,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: {
         user: gmailUser,
         pass: gmailPass
@@ -71,6 +73,73 @@ export function getTransporter() {
     });
     lastTransporterKey = key;
     return cachedTransporter;
+  }
+
+  return null;
+}
+
+/**
+ * HTTPS Port-443 Email Relay for Cloud Hosts (Render Free Tier blocks SMTP ports 25/465/587)
+ */
+async function sendViaHttpsRelay({ to, subject, html, text, senderEmail }) {
+  const relayUrl = process.env.GMAIL_HTTPS_RELAY_URL;
+  const brevoKey = process.env.BREVO_API_KEY;
+  const resendKey = process.env.RESEND_API_KEY;
+
+  if (relayUrl && relayUrl.startsWith('https://')) {
+    const res = await fetch(relayUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to, subject, text, html, fromName: 'Vikas Singh | ORION FLUX' }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success !== false) {
+      return { delivered: true, mode: 'gmail_https_apps_script', messageId: data.messageId || `gas-${Date.now()}` };
+    }
+    throw new Error(data.error || `HTTPS Relay HTTP ${res.status}`);
+  }
+
+  if (brevoKey) {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: 'Vikas Singh | ORION FLUX', email: senderEmail },
+        to: [{ email: to }],
+        replyTo: { email: senderEmail },
+        subject,
+        htmlContent: html || `<p>${text}</p>`,
+        textContent: text
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      return { delivered: true, mode: 'brevo_https_api', messageId: data.messageId || `brevo-${Date.now()}` };
+    }
+    throw new Error(data.message || `Brevo API HTTP ${res.status}`);
+  }
+
+  if (resendKey) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: `Vikas Singh | ORION FLUX <${process.env.RESEND_FROM || 'onboarding@resend.dev'}>`,
+        to: [to],
+        reply_to: senderEmail,
+        subject,
+        html: html || `<p>${text}</p>`,
+        text
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.id) {
+      return { delivered: true, mode: 'resend_https_api', messageId: data.id };
+    }
+    throw new Error(data.message || `Resend API HTTP ${res.status}`);
   }
 
   return null;
@@ -88,10 +157,39 @@ export async function sendRealEmail({ to, subject, html, text }) {
     throw new Error('Subject is required for outbound dispatch!');
   }
 
-  // 1. If live Gmail SMTP credentials exist, send via SMTP
+  const senderEmail = process.env.GMAIL_USER || db.data.settings?.gmail_user || 'vikaas2030@gmail.com';
+
+  // 1. Try Port-443 HTTPS Relay first if configured (bypasses Render Free SMTP port blocks)
+  if (process.env.GMAIL_HTTPS_RELAY_URL || process.env.BREVO_API_KEY || process.env.RESEND_API_KEY) {
+    try {
+      const relayRes = await sendViaHttpsRelay({ to: cleanRecipient, subject, html, text, senderEmail });
+      if (relayRes?.delivered) {
+        if (!db.data.activities) db.data.activities = [];
+        db.data.activities.unshift({
+          id: `act-email-${Date.now()}`,
+          type: 'email_dispatched',
+          title: `Live Email Delivered to: ${cleanRecipient}`,
+          description: `Subject: ${subject} (ID: ${relayRes.messageId}) via ${relayRes.mode}`,
+          timestamp: new Date().toISOString()
+        });
+        db.save();
+        return {
+          success: true,
+          delivered: true,
+          mode: relayRes.mode,
+          messageId: relayRes.messageId,
+          recipient: cleanRecipient,
+          message: `✅ Real email dispatched to ${cleanRecipient} via HTTPS Port 443 (${relayRes.mode})!`
+        };
+      }
+    } catch (relayErr) {
+      console.warn(`[HTTPS Mail Relay Error] ${cleanRecipient}:`, relayErr.message);
+    }
+  }
+
+  // 2. Live Gmail SMTP (local / VPS where ports 465/587 are open)
   if (transporter) {
     try {
-      const senderEmail = process.env.GMAIL_USER || db.data.settings?.gmail_user || 'vikaas2030@gmail.com';
       const info = await transporter.sendMail({
         from: `"Vikas Singh | ORION FLUX" <${senderEmail}>`,
         to: cleanRecipient,

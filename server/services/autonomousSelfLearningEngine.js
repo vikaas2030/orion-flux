@@ -263,7 +263,7 @@ export async function runSelfLearningPulse() {
     fail.learned = true;
     const desc = fail.description || '';
     // CRITICAL: Never blacklist recipient domains due to local internet/DNS outages (ENOTFOUND smtp.gmail.com, ETIMEDOUT, EAI_AGAIN, ESOCKET)
-    const isTransientLocalError = /ENOTFOUND smtp\.gmail\.com|ETIMEDOUT|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ESOCKET/i.test(desc);
+    const isTransientLocalError = /ENOTFOUND smtp\.gmail\.com|Connection timeout|ETIMEDOUT|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ESOCKET/i.test(desc);
     if (isTransientLocalError) {
       return;
     }
