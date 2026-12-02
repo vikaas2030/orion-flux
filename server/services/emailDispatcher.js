@@ -81,10 +81,10 @@ export function getTransporter() {
 /**
  * HTTPS Port-443 Email Relay for Cloud Hosts (Render Free Tier blocks SMTP ports 25/465/587)
  */
-async function sendViaHttpsRelay({ to, subject, html, text, senderEmail }) {
-  const relayUrl = process.env.GMAIL_HTTPS_RELAY_URL;
-  const brevoKey = process.env.BREVO_API_KEY;
-  const resendKey = process.env.RESEND_API_KEY;
+async function sendViaHttpsRelay({ to, subject, html, text, senderEmail, settings = {} }) {
+  const relayUrl = process.env.GMAIL_HTTPS_RELAY_URL || settings.gmail_https_relay_url;
+  const brevoKey = process.env.BREVO_API_KEY || settings.brevo_api_key;
+  const resendKey = process.env.RESEND_API_KEY || settings.resend_api_key;
 
   if (relayUrl && relayUrl.startsWith('https://')) {
     const res = await fetch(relayUrl, {
@@ -157,12 +157,17 @@ export async function sendRealEmail({ to, subject, html, text }) {
     throw new Error('Subject is required for outbound dispatch!');
   }
 
-  const senderEmail = process.env.GMAIL_USER || db.data.settings?.gmail_user || 'vikaas2030@gmail.com';
+  const settings = db.data.settings || {};
+  const senderEmail = process.env.GMAIL_USER || settings.gmail_user || 'vikaas2030@gmail.com';
+  const hasHttpsRelay =
+    process.env.GMAIL_HTTPS_RELAY_URL || settings.gmail_https_relay_url ||
+    process.env.BREVO_API_KEY || settings.brevo_api_key ||
+    process.env.RESEND_API_KEY || settings.resend_api_key;
 
   // 1. Try Port-443 HTTPS Relay first if configured (bypasses Render Free SMTP port blocks)
-  if (process.env.GMAIL_HTTPS_RELAY_URL || process.env.BREVO_API_KEY || process.env.RESEND_API_KEY) {
+  if (hasHttpsRelay) {
     try {
-      const relayRes = await sendViaHttpsRelay({ to: cleanRecipient, subject, html, text, senderEmail });
+      const relayRes = await sendViaHttpsRelay({ to: cleanRecipient, subject, html, text, senderEmail, settings });
       if (relayRes?.delivered) {
         if (!db.data.activities) db.data.activities = [];
         db.data.activities.unshift({

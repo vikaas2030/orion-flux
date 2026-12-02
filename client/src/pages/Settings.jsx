@@ -5,6 +5,8 @@ export default function Settings() {
   const [currency, setCurrency] = useState('INR');
   const [gmailUser, setGmailUser] = useState('');
   const [gmailPass, setGmailPass] = useState('');
+  const [gmailRelayUrl, setGmailRelayUrl] = useState('');
+  const [brevoApiKey, setBrevoApiKey] = useState('');
   const [geminiKey, setGeminiKey] = useState('');
   const [upiId, setUpiId] = useState('9690973030@ibl');
   const [upiName, setUpiName] = useState('Orion Flux Super Agent');
@@ -23,6 +25,8 @@ export default function Settings() {
           if (s.currency) setCurrency(s.currency);
           if (s.gmail_user) setGmailUser(s.gmail_user);
           if (s.gmail_pass || s.gmail_app_password) setGmailPass(s.gmail_pass || s.gmail_app_password);
+          if (s.gmail_https_relay_url) setGmailRelayUrl(s.gmail_https_relay_url);
+          if (s.brevo_api_key) setBrevoApiKey(s.brevo_api_key);
           if (s.gemini_key) setGeminiKey(s.gemini_key);
           if (s.upi_id) setUpiId(s.upi_id);
           if (s.upi_name) setUpiName(s.upi_name);
@@ -40,6 +44,8 @@ export default function Settings() {
       gmail_user: gmailUser,
       gmail_pass: gmailPass,
       gmail_app_password: gmailPass,
+      gmail_https_relay_url: gmailRelayUrl,
+      brevo_api_key: brevoApiKey,
       gemini_key: geminiKey,
       upi_id: upiId,
       upi_name: upiName,
@@ -69,7 +75,9 @@ export default function Settings() {
     const payload = {
       gmail_user: gmailUser,
       gmail_pass: gmailPass,
-      gmail_app_password: gmailPass
+      gmail_app_password: gmailPass,
+      gmail_https_relay_url: gmailRelayUrl,
+      brevo_api_key: brevoApiKey
     };
 
     fetch('/api/settings', {
@@ -247,11 +255,37 @@ export default function Settings() {
             </div>
           </div>
 
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Cloud Port-443 Gmail HTTPS Relay URL (For Render Free Tier)</label>
+              <input
+                type="url"
+                className="form-input"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                value={gmailRelayUrl}
+                onChange={e => setGmailRelayUrl(e.target.value)}
+              />
+              <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                Bypasses Render Free outbound SMTP block (uses Port 443 HTTPS via your Google Apps Script).
+              </span>
+            </div>
+            <div className="form-group">
+              <label className="form-label">OR Brevo HTTPS API Key (300 Free Emails/Day)</label>
+              <input
+                type="password"
+                className="form-input"
+                placeholder="xkeysib-..."
+                value={brevoApiKey}
+                onChange={e => setBrevoApiKey(e.target.value)}
+              />
+            </div>
+          </div>
+
           <div className="flex gap-8 items-center mt-12 flex-wrap">
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              disabled={testingEmail || !gmailUser || !gmailPass}
+              disabled={testingEmail || (!gmailRelayUrl && !brevoApiKey && (!gmailUser || !gmailPass))}
               onClick={handleTestEmail}
               style={{ fontWeight: 'bold' }}
             >

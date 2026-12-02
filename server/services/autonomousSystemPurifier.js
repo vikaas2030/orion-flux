@@ -80,18 +80,18 @@ const VERIFIED_RESERVE_TARGETS = [
     suggestedPitch: '24/7 WhatsApp AI clinic booking bot, zero patient drop-off guarantee, and Section 22 Net-Zero GST invoice.'
   },
   {
-    name: "Dr. Kathuria's Dental Clinic",
-    company: "Dr. Kathuria's Multispeciality Dental Clinic",
-    email: 'info@delhidental.com',
-    phone: '+919811089905',
-    city: 'Delhi',
+    name: 'Skin Aesthetics Clinic Bengaluru',
+    company: 'Skin Aesthetics Clinic Bengaluru',
+    email: 'skinastetics@gmail.com',
+    phone: '+918041234567',
+    city: 'Bengaluru',
     country: 'India',
-    industry: 'Multispeciality Dental',
+    industry: 'Dermatology & Skin Aesthetics',
     currency: 'INR',
-    pricingTotal: 22000,
+    pricingTotal: 20000,
     pricingAdvance: 999,
     status: 'LEAD_SCORED',
-    suggestedPitch: 'Instant appointment confirmation on WhatsApp & 4K Instagram video reel.'
+    suggestedPitch: '24/7 AI WhatsApp Patient Booking Assistant & Consultation Qualifier.'
   },
   {
     name: 'Dentzz Dental Care',
@@ -620,10 +620,14 @@ export async function runPurifierSweep() {
       purifierState.totalStalledProcessesRevived++;
     }
 
-    // Auto-clear transient quarantine caused by offline DNS errors
-    if (lead.isQuarantined && /smtp\.gmail\.com|ETIMEDOUT|EAI_AGAIN/i.test(lead.quarantineReason || '')) {
+    // Auto-clear transient quarantine / deliveryFailed caused by offline DNS or blocked cloud SMTP ports
+    if (lead.isQuarantined && /smtp\.gmail\.com|Connection timeout|ETIMEDOUT|EAI_AGAIN/i.test(lead.quarantineReason || '')) {
       lead.isQuarantined = false;
       delete lead.quarantineReason;
+    }
+    if (lead.deliveryFailed && /Connection timeout|ETIMEDOUT|ENOTFOUND smtp\.gmail\.com/i.test(lead.failureReason || '')) {
+      lead.deliveryFailed = false;
+      delete lead.failureReason;
     }
 
     const slug = makeSlug(lead.company || lead.name);

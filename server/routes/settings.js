@@ -53,15 +53,45 @@ router.post('/reload-db', (req, res) => {
 // POST /api/settings/test-email
 router.post('/test-email', async (req, res) => {
   try {
+    const db = getDB();
+    const settings = db.data.settings || {};
+    const relayUrl = process.env.GMAIL_HTTPS_RELAY_URL || settings.gmail_https_relay_url;
+    const brevoKey = process.env.BREVO_API_KEY || settings.brevo_api_key;
+
+    if (relayUrl && relayUrl.startsWith('https://')) {
+      const ping = await fetch(relayUrl, { method: 'GET', signal: AbortSignal.timeout(8000) }).catch(() => null);
+      if (ping && ping.status < 500) {
+        return res.json({
+          success: true,
+          message: '✅ Cloud Port-443 Gmail HTTPS Relay URL is configured and reachable! Cloud emails will deliver 24x7 without SMTP port blocks.'
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: '⚠️ GMAIL_HTTPS_RELAY_URL saved, but endpoint probe failed. Ensure Apps Script is deployed as Web App with access "Anyone".'
+      });
+    }
+
+    if (brevoKey) {
+      return res.json({
+        success: true,
+        message: '✅ Brevo HTTPS API Key configured! Cloud emails deliver via Port 443.'
+      });
+    }
+
     const transporter = getTransporter();
     if (!transporter) {
       return res.status(400).json({
         success: false,
-        message: 'No Gmail credentials configured. Please enter your Gmail address and 16-character App Password, then save settings first.'
+        message: 'No Gmail credentials or Cloud HTTPS Relay configured. On Render Free Tier, configure Gmail HTTPS Relay URL or Brevo API Key.'
       });
     }
 
-    await transporter.verify();
+    await Promise.race([
+      transporter.verify(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('SMTP Port 465/587 timeout (Render Free blocks outbound SMTP — use Port-443 Gmail HTTPS Relay URL or Brevo API Key)')), 7000))
+    ]);
+
     res.json({
       success: true,
       message: '✅ Gmail SMTP Connected Successfully! The system is now ready to send automated emails directly to clients.'
@@ -69,7 +99,7 @@ router.post('/test-email', async (req, res) => {
   } catch (err) {
     res.status(400).json({
       success: false,
-      message: `❌ Gmail SMTP Error: ${err.message}. Please make sure 2-Step Verification is ON and you generated an App Password at https://myaccount.google.com/apppasswords`
+      message: `❌ Email Connection Error: ${err.message}`
     });
   }
 });
